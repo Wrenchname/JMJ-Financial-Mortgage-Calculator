@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JMJ Financial - Mortgage Calculator</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/recharts@2.5.0/dist/Recharts.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart } = Recharts;
+
+        function MortgageCalculator() {
+          // Branding state
+          const [branding, setBranding] = useState({
+            companyName: 'JMJ Financial',
+            primaryColor: '#0066cc',
+            tagline: 'Your trusted mortgage partner',
+            profileImageUrl: 'https://static.wixstatic.com/media/3e67b4_fff706e521f34add8250137cb94a0dc7~mv2.png/v1/fill/w_388,h_412,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/3e67b4_fff706e521f34add8250137cb94a0dc7~mv2.png',
+            companyLogoUrl: 'https://i.imgur.com/RTAanP0.png',
+            additionalLogoUrl: 'https://www.hud.gov/sites/dfiles/PA/images/eho_base_logo.png'
+          });
+
+          // Calculator state
+          const [loanType, setLoanType] = useState('purchase');
+          const [loanAmount, setLoanAmount] = useState(350000);
+          const [downPayment, setDownPayment] = useState(70000);
+          const [interestRate, setInterestRate] = useState(6.5);
+          const [loanTerm, setLoanTerm] = useState(30);
+          const [zipCode, setZipCode] = useState('');
+          const [showTaxInsurance, setShowTaxInsurance] = useState(false);
+          const [showAmortization, setShowAmortization] = useState(false);
+          const [showBrandingEditor, setShowBrandingEditor] = useState(false);
+          const [showComparison, setShowComparison] = useState(false);
+          const [comparisonRate, setComparisonRate] = useState(7.0);
+
+          // Calculate mortgage details
+          const calculateMortgage = (rate) => {
+            const principal = loanType === 'purchase' ? loanAmount - downPayment : loanAmount;
+            const monthlyRate = rate / 100 / 12;
+            const numberOfPayments = loanTerm * 12;
+            
+            const monthlyPI = principal * (monthlyRate * Math.pow(1 + monthlyRate, numberOfPayments)) / 
+                              (Math.pow(1 + monthlyRate, numberOfPayments) - 1);
+            
+            const estimatedTaxes = (loanAmount * 0.012) / 12;
+            const estimatedInsurance = (loanAmount * 0.005) / 12;
+            const totalMonthly = monthlyPI + (showTaxInsurance ? estimatedTaxes + estimatedInsurance : 0);
+            
+            let balance = principal;
+            const schedule = [];
+            let totalInterest = 0;
+            
+            for (let year = 1; year <= loanTerm; year++) {
+              let yearlyPrincipal = 0;
+              let yearlyInterest = 0;
+              
+              for (let month = 1; month <= 12; month++) {
+                const interestPayment = balance * monthlyRate;
+                const principalPayment = monthlyPI - interestPayment;
+                
+                yearlyInterest += interestPayment;
+                yearlyPrincipal += principalPayment;
+                totalInterest += interestPayment;
+                
+                balance -= principalPayment;
+              }
+              
+              schedule.push({
+                year,
+                principal: yearlyPrincipal,
+                interest: yearlyInterest,
+                balance: Math.max(0, balance),
+                totalPaid: yearlyPrincipal + yearlyInterest
+              });
+            }
+            
+            return {
+              monthlyPI,
+              estimatedTaxes,
+              estimatedInsurance,
+              totalMonthly,
+              principal,
+              totalInterest,
+              schedule
+            };
+          };
+
+          const primaryMortgage = useMemo(() => calculateMortgage(interestRate), 
+            [loanAmount, downPayment, interestRate, loanTerm, showTaxInsurance, loanType]);
+          
+          const comparisonMortgage = useMemo(() => calculateMortgage(comparisonRate), 
+            [loanAmount, downPayment, comparisonRate, loanTerm, showTaxInsurance, loanType]);
+
+          const downPaymentPercent = ((downPayment / loanAmount) * 100).toFixed(1);
+
+          const HomeIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+          );
+
+          const DollarSignIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="12" y1="1" x2="12" y2="23"></line>
+              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+            </svg>
+          );
+
+          const PercentIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="19" y1="5" x2="5" y2="19"></line>
+              <circle cx="6.5" cy="6.5" r="2.5"></circle>
+              <circle cx="17.5" cy="17.5" r="2.5"></circle>
+            </svg>
+          );
+
+          const CalendarIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          );
+
+          const MapPinIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+          );
+
+          const TrendingUpIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+              <polyline points="17 6 23 6 23 12"></polyline>
+            </svg>
+          );
+
+          const ChevronDownIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          );
+
+          const ChevronUpIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="18 15 12 9 6 15"></polyline>
+            </svg>
+          );
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+              {/* Header */}
+              <div className="bg-white shadow-sm border-b" style={{ borderTopColor: branding.primaryColor, borderTopWidth: '4px' }}>
+                <div className="max-w-7xl mx-auto px-4 py-6">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-6">
+                      <div className="relative">
+                        <img 
+                          src={branding.profileImageUrl} 
+                          alt="Loan Officer" 
+                          className="h-20 w-20 rounded-full object-cover border-4 border-white shadow-lg"
+                          onError={(e) => { e.target.style.display = 'none'; }}
+                        />
+                      </div>
+                      
+                      <div className="relative flex items-center justify-center min-w-[100px]">
+                        <img 
+                          src={branding.companyLogoUrl} 
+                          alt="JMJ Financial" 
+                          className="h-16 w-auto max-w-[200px]"
+                          onError={(e) => { e.target.style.display = 'none'; }}
+                        />
+                      </div>
+                      
+                      <div>
+                        <h1 className="text-2xl font-bold text-slate-900">{branding.companyName}</h1>
+                        <p className="text-sm text-slate-600">{branding.tagline}</p>
+                      </div>
+                      
+                      <img 
+                        src={branding.additionalLogoUrl} 
+                        alt="Certification" 
+                        className="h-12 w-auto ml-4 opacity-60"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                    </div>
+                    <button
+                      onClick={() => setShowBrandingEditor(!showBrandingEditor)}
+                      className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                    >
+                      {showBrandingEditor ? 'Hide' : 'Edit'} Branding
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Branding Editor */}
+              {showBrandingEditor && (
+                <div className="bg-yellow-50 border-b border-yellow-200">
+                  <div className="max-w-7xl mx-auto px-4 py-6">
+                    <h3 className="text-lg font-semibold text-slate-900 mb-4">Customize Your Branding</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Company Name</label>
+                        <input
+                          type="text"
+                          value={branding.companyName}
+                          onChange={(e) => setBranding({...branding, companyName: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Tagline</label>
+                        <input
+                          type="text"
+                          value={branding.tagline}
+                          onChange={(e) => setBranding({...branding, tagline: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Profile Photo URL</label>
+                        <input
+                          type="text"
+                          value={branding.profileImageUrl}
+                          onChange={(e) => setBranding({...branding, profileImageUrl: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Company Logo URL</label>
+                        <input
+                          type="text"
+                          value={branding.companyLogoUrl}
+                          onChange={(e) => setBranding({...branding, companyLogoUrl: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Additional Logo URL</label>
+                        <input
+                          type="text"
+                          value={branding.additionalLogoUrl}
+                          onChange={(e) => setBranding({...branding, additionalLogoUrl: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Primary Color</label>
+                        <input
+                          type="color"
+                          value={branding.primaryColor}
+                          onChange={(e) => setBranding({...branding, primaryColor: e.target.value})}
+                          className="w-full h-10 border border-slate-300 rounded-lg cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Main Content */}
+              <div className="max-w-7xl mx-auto px-4 py-8">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Calculator Inputs */}
+                  <div className="lg:col-span-1 space-y-6">
+                    <div className="bg-white rounded-xl shadow-lg p-6">
+                      <h2 className="text-xl font-bold text-slate-900 mb-6 flex items-center gap-2">
+                        <DollarSignIcon />
+                        Loan Details
+                      </h2>
+
+                      {/* Loan Type Selector */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-slate-700 mb-3">Loan Type</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => setLoanType('purchase')}
+                            className={`px-4 py-3 rounded-lg font-medium transition-all ${
+                              loanType === 'purchase' ? 'text-white shadow-lg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                            style={loanType === 'purchase' ? { backgroundColor: branding.primaryColor } : {}}
+                          >
+                            Purchase
+                          </button>
+                          <button
+                            onClick={() => setLoanType('refinance')}
+                            className={`px-4 py-3 rounded-lg font-medium transition-all ${
+                              loanType === 'refinance' ? 'text-white shadow-lg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                            style={loanType === 'refinance' ? { backgroundColor: branding.primaryColor } : {}}
+                          >
+                            Refinance
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Loan Amount */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                          {loanType === 'purchase' ? 'Home Price' : 'Loan Amount'}
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                          <input
+                            type="text"
+                            value={loanAmount.toLocaleString('en-US')}
+                            onChange={(e) => {
+                              const value = e.target.value.replace(/,/g, '');
+                              if (!isNaN(value) && value !== '') setLoanAmount(Number(value));
+                            }}
+                            className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <input
+                          type="range"
+                          min="50000"
+                          max="2000000"
+                          step="10000"
+                          value={loanAmount}
+                          onChange={(e) => setLoanAmount(Number(e.target.value))}
+                          className="w-full mt-2"
+                        />
+                      </div>
+
+                      {/* Down Payment */}
+                      {loanType === 'purchase' && (
+                        <div className="mb-6">
+                          <label className="block text-sm font-medium text-slate-700 mb-2">
+                            Down Payment ({downPaymentPercent}%)
+                          </label>
+                          <div className="relative">
+                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                            <input
+                              type="text"
+                              value={downPayment.toLocaleString('en-US')}
+                              onChange={(e) => {
+                                const value = e.target.value.replace(/,/g, '');
+                                if (!isNaN(value) && value !== '') setDownPayment(Number(value));
+                              }}
+                              className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-lg"
+                            />
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max={loanAmount}
+                            step="5000"
+                            value={downPayment}
+                            onChange={(e) => setDownPayment(Number(e.target.value))}
+                            className="w-full mt-2"
+                          />
+                        </div>
+                      )}
+
+                      {/* Interest Rate */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2">
+                          <PercentIcon />
+                          Interest Rate
+                        </label>
+                        <input
+                          type="number"
+                          step="0.125"
+                          value={interestRate}
+                          onChange={(e) => setInterestRate(Number(e.target.value))}
+                          className="w-full px-4 py-2 border border-slate-300 rounded-lg"
+                        />
+                        <input
+                          type="range"
+                          min="2"
+                          max="12"
+                          step="0.125"
+                          value={interestRate}
+                          onChange={(e) => setInterestRate(Number(e.target.value))}
+                          className="w-full mt-2"
+                        />
+                      </div>
+
+                      {/* Loan Term */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-slate-700 mb-3 flex items-center gap-2">
+                          <CalendarIcon />
+                          Loan Term
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[15, 20, 30].map((term) => (
+                            <button
+                              key={term}
+                              onClick={() => setLoanTerm(term)}
+                              className={`px-4 py-3 rounded-lg font-medium transition-all ${
+                                loanTerm === term ? 'text-white shadow-lg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                              }`}
+                              style={loanTerm === term ? { backgroundColor: branding.primaryColor } : {}}
+                            >
+                              {term} years
+                            </button>
+                          )                          )}
+                        </div>
+
+                        {/* Comparison Rate */}
+                        {showComparison && (
+                          <div>
+                            <h3 className="text-lg font-semibold text-slate-700 mb-3">
+                              At {comparisonRate}% Rate
+                            </h3>
+                            <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-6 mb-6">
+                              <div className="text-center">
+                                <p className="text-sm text-slate-600 mb-2">Estimated Monthly Payment</p>
+                                <p className="text-5xl font-bold mb-1 text-blue-700">
+                                  ${comparisonMortgage.totalMonthly.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </p>
+                                <p className="text-sm text-slate-600">per month</p>
+                                <div className="mt-3 text-sm">
+                                  {comparisonMortgage.totalMonthly > primaryMortgage.totalMonthly ? (
+                                    <span className="text-red-600 font-semibold">
+                                      +${(comparisonMortgage.totalMonthly - primaryMortgage.totalMonthly).toLocaleString('en-US', { maximumFractionDigits: 0 })} more
+                                    </span>
+                                  ) : (
+                                    <span className="text-green-600 font-semibold">
+                                      -${(primaryMortgage.totalMonthly - comparisonMortgage.totalMonthly).toLocaleString('en-US', { maximumFractionDigits: 0 })} less
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-3">
+                              <div className="flex justify-between items-center p-4 bg-blue-50 rounded-lg">
+                                <span className="text-slate-700 font-medium">Principal & Interest</span>
+                                <span className="text-lg font-bold text-slate-900">
+                                  ${comparisonMortgage.monthlyPI.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </span>
+                              </div>
+                              
+                              {showTaxInsurance && (
+                                <>
+                                  <div className="flex justify-between items-center p-4 bg-blue-50 rounded-lg">
+                                    <span className="text-slate-700 font-medium">Property Taxes (est.)</span>
+                                    <span className="text-lg font-bold text-slate-900">
+                                      ${comparisonMortgage.estimatedTaxes.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between items-center p-4 bg-blue-50 rounded-lg">
+                                    <span className="text-slate-700 font-medium">Homeowners Insurance (est.)</span>
+                                    <span className="text-lg font-bold text-slate-900">
+                                      ${comparisonMortgage.estimatedInsurance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    </span>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Comparison Summary */}
+                      {showComparison && (
+                        <div className="mt-6 pt-6 border-t border-slate-200">
+                          <h3 className="text-lg font-semibold text-slate-900 mb-4">Comparison Summary</h3>
+                          <div className="grid grid-cols-3 gap-4">
+                            <div className="text-center p-4 bg-slate-50 rounded-lg">
+                              <p className="text-sm text-slate-600 mb-1">Monthly Difference</p>
+                              <p className="text-2xl font-bold text-slate-900">
+                                ${Math.abs(comparisonMortgage.totalMonthly - primaryMortgage.totalMonthly).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                              </p>
+                            </div>
+                            <div className="text-center p-4 bg-slate-50 rounded-lg">
+                              <p className="text-sm text-slate-600 mb-1">Annual Difference</p>
+                              <p className="text-2xl font-bold text-slate-900">
+                                ${(Math.abs(comparisonMortgage.totalMonthly - primaryMortgage.totalMonthly) * 12).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                              </p>
+                            </div>
+                            <div className="text-center p-4 bg-slate-50 rounded-lg">
+                              <p className="text-sm text-slate-600 mb-1">Lifetime Difference</p>
+                              <p className="text-2xl font-bold text-slate-900">
+                                ${Math.abs(comparisonMortgage.totalInterest - primaryMortgage.totalInterest).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Amortization Section */}
+                    <div className="bg-white rounded-xl shadow-lg p-8">
+                      <button
+                        onClick={() => setShowAmortization(!showAmortization)}
+                        className="w-full flex items-center justify-between mb-4 hover:opacity-80 transition-opacity"
+                      >
+                        <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                          <TrendingUpIcon />
+                          Amortization Schedule & Interest Analysis
+                        </h2>
+                        {showAmortization ? <ChevronUpIcon /> : <ChevronDownIcon />}
+                      </button>
+
+                      {showAmortization && (
+                        <div className="space-y-6">
+                          {/* Interest Statistics */}
+                          <div className={`grid ${showComparison ? 'grid-cols-2' : 'grid-cols-1'} gap-6`}>
+                            {/* Primary Rate Statistics */}
+                            <div>
+                              {showComparison && (
+                                <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                                  At {interestRate}% Rate
+                                </h3>
+                              )}
+                              <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg p-6 space-y-4">
+                                <div className="flex justify-between items-center pb-3 border-b border-slate-300">
+                                  <span className="text-sm font-medium text-slate-700">Total Interest Paid (Full Term)</span>
+                                  <span className="text-2xl font-bold text-slate-900">
+                                    ${primaryMortgage.totalInterest.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                  </span>
+                                </div>
+                                
+                                {(() => {
+                                  const halfwayYear = Math.floor(loanTerm / 2);
+                                  const halfwayData = primaryMortgage.schedule.slice(0, halfwayYear);
+                                  const halfwayInterest = halfwayData.reduce((sum, year) => sum + year.interest, 0);
+                                  const halfwayPercent = ((halfwayInterest / primaryMortgage.totalInterest) * 100).toFixed(1);
+                                  
+                                  return (
+                                    <>
+                                      <div className="flex justify-between items-center">
+                                        <span className="text-sm font-medium text-slate-700">Interest Paid at Year {halfwayYear}</span>
+                                        <span className="text-xl font-bold text-slate-900">
+                                          ${halfwayInterest.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                        </span>
+                                      </div>
+                                      <div className="bg-white rounded-lg p-3 text-center">
+                                        <p className="text-xs text-slate-600 mb-1">Percentage of Total Interest</p>
+                                        <p className="text-3xl font-bold" style={{ color: branding.primaryColor }}>
+                                          {halfwayPercent}%
+                                        </p>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                          paid in first half of loan
+                                        </p>
+                                      </div>
+                                    </>
+                                  );
+                                })()}
+                              </div>
+                            </div>
+
+                            {/* Comparison Rate Statistics */}
+                            {showComparison && (
+                              <div>
+                                <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                                  At {comparisonRate}% Rate
+                                </h3>
+                                <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-6 space-y-4">
+                                  <div className="flex justify-between items-center pb-3 border-b border-blue-300">
+                                    <span className="text-sm font-medium text-slate-700">Total Interest Paid (Full Term)</span>
+                                    <span className="text-2xl font-bold text-slate-900">
+                                      ${comparisonMortgage.totalInterest.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    </span>
+                                  </div>
+                                  
+                                  {(() => {
+                                    const halfwayYear = Math.floor(loanTerm / 2);
+                                    const halfwayData = comparisonMortgage.schedule.slice(0, halfwayYear);
+                                    const halfwayInterest = halfwayData.reduce((sum, year) => sum + year.interest, 0);
+                                    const halfwayPercent = ((halfwayInterest / comparisonMortgage.totalInterest) * 100).toFixed(1);
+                                    
+                                    return (
+                                      <>
+                                        <div className="flex justify-between items-center">
+                                          <span className="text-sm font-medium text-slate-700">Interest Paid at Year {halfwayYear}</span>
+                                          <span className="text-xl font-bold text-slate-900">
+                                            ${halfwayInterest.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                          </span>
+                                        </div>
+                                        <div className="bg-white rounded-lg p-3 text-center">
+                                          <p className="text-xs text-slate-600 mb-1">Percentage of Total Interest</p>
+                                          <p className="text-3xl font-bold text-blue-700">
+                                            {halfwayPercent}%
+                                          </p>
+                                          <p className="text-xs text-slate-500 mt-1">
+                                            paid in first half of loan
+                                          </p>
+                                        </div>
+                                      </>
+                                    );
+                                  })()}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Comparison Insight */}
+                          {showComparison && (
+                            <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg">
+                              <div className="flex items-start gap-3">
+                                <div className="text-amber-600 mt-1">💡</div>
+                                <div>
+                                  <h4 className="font-semibold text-slate-900 mb-1">Interest Savings Analysis</h4>
+                                  <p className="text-sm text-slate-700">
+                                    {comparisonMortgage.totalInterest > primaryMortgage.totalInterest ? (
+                                      <>
+                                        At {interestRate}% you'll save{' '}
+                                        <span className="font-bold text-green-700">
+                                          ${(comparisonMortgage.totalInterest - primaryMortgage.totalInterest).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                        </span>
+                                        {' '}in interest compared to {comparisonRate}% over the life of the loan.
+                                      </>
+                                    ) : (
+                                      <>
+                                        At {comparisonRate}% you would pay{' '}
+                                        <span className="font-bold text-red-700">
+                                          ${(primaryMortgage.totalInterest - comparisonMortgage.totalInterest).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                        </span>
+                                        {' '}less in interest compared to {interestRate}% over the life of the loan.
+                                      </>
+                                    )}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Note about chart */}
+                          <div className="text-center p-4 bg-slate-50 rounded-lg">
+                            <p className="text-sm text-slate-600">
+                              📊 Note: Chart functionality requires the Recharts library. 
+                              For full visualization, deploy to a web server.
+                            </p>
+                          </div>
+
+                          {/* Table */}
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                              <thead className="bg-slate-50">
+                                <tr>
+                                  <th className="px-4 py-3 text-left font-semibold text-slate-700">Year</th>
+                                  <th className="px-4 py-3 text-right font-semibold text-slate-700">Principal</th>
+                                  <th className="px-4 py-3 text-right font-semibold text-slate-700">Interest</th>
+                                  <th className="px-4 py-3 text-right font-semibold text-slate-700">Balance</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                {primaryMortgage.schedule.map((row) => (
+                                  <tr key={row.year} className="hover:bg-slate-50">
+                                    <td className="px-4 py-3 text-slate-900">{row.year}</td>
+                                    <td className="px-4 py-3 text-right text-slate-900">
+                                      ${row.principal.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    </td>
+                                    <td className="px-4 py-3 text-right text-slate-900">
+                                      ${row.interest.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    </td>
+                                    <td className="px-4 py-3 text-right font-medium text-slate-900">
+                                      ${row.balance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <div className="mt-8 text-center text-sm text-slate-600">
+                  <p>This calculator provides estimates only. Actual payments may vary.</p>
+                  <p className="mt-2">Contact {branding.companyName} for personalized mortgage consultation.</p>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        ReactDOM.render(<MortgageCalculator />, document.getElementById('root'));
+    </script>
+</body>
+</html>
+                        <input
+                          type="number"
+                          value={loanTerm}
+                          onChange={(e) => setLoanTerm(Number(e.target.value))}
+                          className="w-full px-4 py-2 border border-slate-300 rounded-lg mt-3"
+                          placeholder="Custom term (years)"
+                        />
+                      </div>
+
+                      {/* ZIP Code */}
+                      <div className="mb-4">
+                        <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2">
+                          <MapPinIcon />
+                          ZIP Code (optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={zipCode}
+                          onChange={(e) => setZipCode(e.target.value)}
+                          placeholder="Enter ZIP for tax/insurance estimates"
+                          className="w-full px-4 py-2 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={showTaxInsurance}
+                          onChange={(e) => setShowTaxInsurance(e.target.checked)}
+                          className="w-4 h-4 rounded"
+                        />
+                        <span className="text-sm text-slate-700">Include estimated taxes & insurance</span>
+                      </label>
+
+                      {/* Toggle Switch for Rate Comparison */}
+                      <div className="mt-4 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border-2 border-blue-200">
+                        <label className="flex items-center justify-between cursor-pointer">
+                          <div className="flex items-center gap-3">
+                            <TrendingUpIcon />
+                            <span className="text-sm font-semibold text-slate-800">Compare with different rate</span>
+                          </div>
+                          <div 
+                            className={`relative w-14 h-7 rounded-full transition-all duration-300 ${
+                              showComparison ? 'bg-blue-600' : 'bg-slate-300'
+                            }`}
+                            onClick={() => setShowComparison(!showComparison)}
+                          >
+                            <div 
+                              className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform duration-300 ${
+                                showComparison ? 'translate-x-7' : 'translate-x-0'
+                              }`}
+                            />
+                          </div>
+                        </label>
+                      </div>
+
+                      {showComparison && (
+                        <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                          <label className="block text-sm font-medium text-slate-700 mb-2">
+                            Comparison Interest Rate
+                          </label>
+                          <input
+                            type="number"
+                            step="0.125"
+                            value={comparisonRate}
+                            onChange={(e) => setComparisonRate(Number(e.target.value))}
+                            className="w-full px-4 py-2 border border-slate-300 rounded-lg"
+                          />
+                          <input
+                            type="range"
+                            min="2"
+                            max="12"
+                            step="0.125"
+                            value={comparisonRate}
+                            onChange={(e) => setComparisonRate(Number(e.target.value))}
+                            className="w-full mt-2"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Payment Display */}
+                  <div className="lg:col-span-2 space-y-6">
+                    <div className="bg-white rounded-xl shadow-lg p-8">
+                      <h2 className="text-xl font-bold text-slate-900 mb-6">
+                        {showComparison ? 'Rate Comparison' : 'Your Monthly Payment'}
+                      </h2>
+                      
+                      <div className={`grid ${showComparison ? 'grid-cols-2' : 'grid-cols-1'} gap-6`}>
+                        {/* Primary Rate */}
+                        <div>
+                          {showComparison && (
+                            <h3 className="text-lg font-semibold text-slate-700 mb-3">
+                              At {interestRate}% Rate
+                            </h3>
+                          )}
+                          <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-6 mb-6">
+                            <div className="text-center">
+                              <p className="text-sm text-slate-600 mb-2">Estimated Monthly Payment</p>
+                              <p className="text-5xl font-bold mb-1" style={{ color: branding.primaryColor }}>
+                                ${primaryMortgage.totalMonthly.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                              </p>
+                              <p className="text-sm text-slate-600">per month</p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-3">
+                            <div className="flex justify-between items-center p-4 bg-slate-50 rounded-lg">
+                              <span className="text-slate-700 font-medium">Principal & Interest</span>
+                              <span className="text-lg font-bold text-slate-900">
+                                ${primaryMortgage.monthlyPI.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                              </span>
+                            </div>
+                            
+                            {showTaxInsurance && (
+                              <>
+                                <div className="flex justify-between items-center p-4 bg-slate-50 rounded-lg">
+                                  <span className="text-slate-700 font-medium">Property Taxes (est.)</span>
+                                  <span className="text-lg font-bold text-slate-900">
+                                    ${primaryMortgage.estimatedTaxes.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between items-center p-4 bg-slate-50 rounded-lg">
+                                  <span className="text-slate-700 font-medium">Homeowners Insurance (est.)</span>
+                                  <span className="text-lg font-bold text-slate-900">
+                                    ${primaryMortgage.estimatedInsurance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                          </div>
+
+                          {!showComparison && (
+                            <div className="mt-6 pt-6 border-t border-slate-200 grid grid-cols-2 gap-4">
+                              <div>
+                                <p className="text-sm text-slate-600 mb-1">Loan Amount</p>
+                                <p className="text-xl font-bold text-slate-900">
+                                  ${primaryMortgage.principal.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-sm text-slate-600 mb-1">Total Interest</p>
+                                <p className="text-xl font-bold text-slate-900">
+                                  ${primaryMortgage.totalInterest.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-sm text-slate-600 mb-1">Total Paid</p>
+                                <p className="text-xl font-bold text-slate-900">
+                                  ${(primaryMortgage.principal + primaryMortgage.totalInterest).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-sm text-slate-600 mb-1">Loan Term</p>
+                                <p className="text-xl font-bold text-slate-900">{loanTerm} years</p>
+                              </div>
+                            </div>
+                          )}
